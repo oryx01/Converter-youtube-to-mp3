@@ -58,8 +58,6 @@ app.post('/download', async (req, res) => {
     return res.status(400).send('<h3>Нет ссылок!</h3><a href="/">Назад</a>');
   }
 
-  // CHANGED: убираем искусственный маленький лимит — можно ставить большой лимит при желании.
-  // Но лучше всё же не перегружать сервер. Здесь оставлю лимит 1000 для безопасности.
   const limited = urls; // без лимита
 
   res.setHeader('Content-Type', 'application/zip');
@@ -102,14 +100,13 @@ app.post('/download', async (req, res) => {
       // УДАЛИЛ --restrict-filenames чтобы сохранить кириллицу.
       const outputTemplate = path.join(TEMP_DIR, `${indexPrefix}_%(title)s.%(ext)s`);
       const args = [
-        '--extract-audio',
-        '--audio-format', 'mp3',
-        '--audio-quality', '0',
+        '-f', 'bestaudio',
         '--no-playlist',
         '--output', outputTemplate,
         '--newline',
-        url
-      ];
+      url
+    ];
+
 
       // CHANGED: передаём PYTHONIOENCODING=utf-8 чтобы yt-dlp/ffmpeg печатали utf-8
       const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
@@ -166,10 +163,10 @@ app.post('/download', async (req, res) => {
 
       // Очищаем имя для архива (оставляем кириллицу, но убираем запрещённые символы)
       const cleanName = finalName
-        .replace(/[<>:"/\\|?*]/g, '_')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .substring(0, 200);
+        .replace(/\.(webm|m4a|aac|mp3)$/i, '') 
+        .replace(/[<>:"/\\|?*｜]/g, '_') 
+        .replace(/\s+/g, ' ')            
+        .substring(0, 80) + '.mp3';
 
       // CHANGED: добавляем в архив в том порядке, в котором обрабатываем (индекс гарантирует порядок)
       archive.append(fs.createReadStream(finalPath), { name: cleanName });
@@ -189,7 +186,7 @@ app.post('/download', async (req, res) => {
 
     // Пауза между запросами (можно увеличить при проблемах)
     if (i < limited.length - 1) {
-      await new Promise(r => setTimeout(r, 2500));
+      await new Promise(r => setTimeout(r, 1000));
     }
   }
 
@@ -214,7 +211,10 @@ function convertToMp3(inputPath, outputPath) {
     const ffmpeg = spawn(FFMPEG_PATH, [
       '-i', inputPath,
       '-codec:a', 'libmp3lame',
-      '-q:a', '0',
+      '-b:a', '192k',   // CBR
+      '-ar', '44100',   // 44.1 kHz
+      '-ac', '2',
+      '-id3v2_version', '3',
       '-y',
       outputPath
     ], {
@@ -223,8 +223,7 @@ function convertToMp3(inputPath, outputPath) {
       env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' })
     });
 
-    ffmpeg.stdout.on('data', () => {});
-    ffmpeg.stderr.on('data', () => {});
+    ffmpeg.stderr.on('data', chunk => console.log('[FFMPEG]', chunk.toString()));
 
     ffmpeg.on('close', code => {
       if (code === 0) resolve();
@@ -233,3 +232,4 @@ function convertToMp3(inputPath, outputPath) {
     ffmpeg.on('error', reject);
   });
 }
+
