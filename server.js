@@ -5,8 +5,9 @@ const fs = require('fs');
 const path = require('path');
 
 // === Пути ===
-const YT_DLP = path.join(__dirname, 'bin', 'yt-dlp.exe');
-const FFMPEG_PATH = path.join(__dirname, 'bin', 'ffmpeg.exe');
+const isWin = process.platform === 'win32';
+const YT_DLP = path.join(__dirname, 'bin', isWin ? 'yt-dlp.exe' : 'yt-dlp');
+const FFMPEG_PATH = isWin ? path.join(__dirname, 'bin', 'ffmpeg.exe') : '/usr/bin/ffmpeg';
 const TEMP_DIR = path.join(__dirname, 'temp');
 
 // Максимум одновременно обрабатываемых ссылок.
